@@ -110,6 +110,18 @@ export function depthToNormals(
         ny = -ny
         nz = -nz
       }
+      if (down) {
+        const d = down[i]
+        if (d > 0) {
+          nx *= 1 - d
+          ny *= 1 - d
+          nz = nz * (1 - d) + d
+          const l = Math.hypot(nx, ny, nz) || 1
+          nx /= l
+          ny /= l
+          nz /= l
+        }
+      }
       normal[i * 3] = nx
       normal[i * 3 + 1] = ny
       normal[i * 3 + 2] = nz

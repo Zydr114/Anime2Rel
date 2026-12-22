@@ -103,6 +103,38 @@ describe('postprocess', () => {
     expect(nearMeters).toBeCloseTo(2, 0)
     expect(farMeters).toBeCloseTo(12, 0)
   })
+
+  it('detects sky and flattens sky normals for metric depth even when sky inverse depth exceeds 0.1', () => {
+    const model = { width: 28, height: 28 }
+    // 上半部分天空 12–14 m（相对近处 2 m 时逆深度约为 0.14–0.17 > 0.1），下半部分地面从 6 m 到 2 m
+    const raw = Float32Array.from({ length: 28 * 28 }, (_, i) => {
+      const y = Math.floor(i / 28)
+      return y < 12 ? 14 - (y / 12) * 2 : 6 - ((y - 12) / 15) * 4
+    })
+    const size = { width: 56, height: 56 }
+    const rgba = new Uint8ClampedArray(56 * 56 * 4)
+    for (let y = 0; y < 56; y++) {
+      for (let x = 0; x < 56; x++) {
+        const i = (y * 56 + x) * 4
+        if (y < 24) {
+          rgba.set([160, 195, 235, 255], i)
+        } else {
+          const c = ((x >> 1) + (y >> 1)) & 1 ? 150 : 70
+          rgba.set([c, c + 20, c - 20, 255], i)
+        }
+      }
+    }
+    const { guide, alpha } = toGuide(rgba, 'background')
+    const out = postprocess('background', raw, model, undefined, { size, guide, alpha }, { depthType: 'metric', maxDepth: 20 })
+    const skyIdx = 4 * 56 + 28
+    const groundIdx = 48 * 56 + 28
+    expect(out.depth[skyIdx]).toBeGreaterThan(0.1)
+    expect(out.sky![skyIdx]).toBeGreaterThan(0.9)
+    expect(out.sky![groundIdx]).toBeLessThan(0.05)
+    // 天空法线朝向相机 (0, 0, 1) 且置信度接近 0
+    expect(out.normal[skyIdx * 4 + 2]).toBeGreaterThan(240)
+    expect(out.normal[skyIdx * 4 + 3]).toBeLessThan(20)
+  })
 })
 
 describe('modelInputSizeFor', () => {

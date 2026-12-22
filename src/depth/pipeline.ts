@@ -226,12 +226,20 @@ export function postprocess(kind: DepthKind, raw: Float32Array, model: Size, mod
   const depth = applyGuided(coef, guideIn.guide, gw, gh)
   for (let i = 0; i < depth.length; i++) depth[i] = Math.min(1, Math.max(0, depth[i]))
 
-  const sky = kind === 'background' ? skyMask(depth, guideIn.guide, gw, gh) : null
+  let skyDepth = depth
+  if (kind === 'background' && depthType === 'metric') {
+    // 绝对深度模型的逆深度 d = (1/z)/a 在最远处不为 0，先按 1%–99% 分位映射到 [0,1] 再做天空检测
+    const q = quantiles(depth, [0.01, 0.99])!
+    const range = q[1] - q[0]
+    if (range > 1e-4) {
+      skyDepth = new Float32Array(depth.length)
+      for (let i = 0; i < depth.length; i++) skyDepth[i] = Math.min(1, Math.max(0, (depth[i] - q[0]) / range))
+    }
+  }
+  const sky = kind === 'background' ? skyMask(skyDepth, guideIn.guide, gw, gh) : null
   const mask = kind === 'character' ? guideIn.alpha : undefined
-  // 绝对深度模式下 1/z = a·d，无需相对深度的经验平移量 β = 0.1，只保留最远距离下界避免 ln(0)
-  const normalOpts = metricScale
-    ? { ...DEFAULT_NORMAL_OPTIONS, shift: Math.max(1e-4, 1 / (metricScale.a * metricScale.far)) }
-    : DEFAULT_NORMAL_OPTIONS
+  // 绝对深度模式下 1/z = a·d，无需相对深度的经验平移量 β = 0.1，只保留极小下界避免 ln(0)
+  const normalOpts = metricScale ? { ...DEFAULT_NORMAL_OPTIONS, shift: 1e-4 } : DEFAULT_NORMAL_OPTIONS
   const packed = packNormals(depthToNormals(depth, gw, gh, normalOpts, mask, sky ?? undefined))
   return { kind, depthType, model, guideSize: guideIn.size, rawUp, coef, depth, normal: packed, sky, metricScale, metricRange }
 }

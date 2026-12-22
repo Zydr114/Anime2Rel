@@ -109,6 +109,8 @@ function DepthModelSection() {
   }, [modelState])
 
   const change = (update: Partial<DepthSettings>) => {
+    const prev = useDepth.getState().settings
+    if ((Object.keys(update) as (keyof DepthSettings)[]).every((k) => prev[k] === update[k])) return
     useDepth.getState().setSettings(update)
     reloadDepth()
   }

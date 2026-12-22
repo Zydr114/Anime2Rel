@@ -227,7 +227,7 @@ export function shadowParams({ doc, background, info, ambient, character, ground
     }
   }
 
-  const mode: ShadowMode = s.mode === 'surface' && scale.state === 'ground' && !!background ? 'surface' : 'plane'
+  const mode: ShadowMode = s.mode === 'surface' && isCalibrated(scale) && !!background ? 'surface' : 'plane'
   const relief = character ? doc.focus.thickness * height : 0
   const reference = info?.reliefMedian ?? 0.5
   let map: ShadowMapInfo | null = null

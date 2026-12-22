@@ -48,8 +48,19 @@ describe('depth calibration', () => {
     expect(calibrateDepth(camera, size, undefined).state).toBe('noDepth')
   })
 
-  it('uses metricScale directly without ground fitting when the depth model outputs absolute meters', () => {
-    const camera = { ...DEFAULT_CAMERA, pitch: 0.7, height: 2 } // 看向天空，画面中没有地面
+  it('aligns metric depth to calibrated ground when visible and falls back to metricScale without visible ground', () => {
+    const visibleCamera = { ...DEFAULT_CAMERA, pitch: -0.2, height: 1.6 }
+    const groundedMetric = {
+      ...scene(visibleCamera, 0.6, 0.005),
+      depthType: 'metric',
+      metricScale: { a: 0.5, b: 0, far: 20 },
+      metricRange: { min: 2, max: 15 },
+    } as unknown as DepthResult
+    const grounded = calibrateDepth(visibleCamera, size, groundedMetric)
+    expect(grounded.state).toBe('ground')
+    expect(isCalibrated(grounded)).toBe(true)
+
+    const skyCamera = { ...DEFAULT_CAMERA, pitch: 0.7, height: 2 } // 看向天空，画面中没有地面
     const metricDepth = {
       depth: new Float32Array(guide.width * guide.height).fill(0.5),
       sky: new Float32Array(guide.width * guide.height),
@@ -58,7 +69,7 @@ describe('depth calibration', () => {
       metricScale: { a: 0.5, b: 0, far: 20 },
       metricRange: { min: 2, max: 15 },
     } as unknown as DepthResult
-    const scale = calibrateDepth(camera, size, metricDepth)
+    const scale = calibrateDepth(skyCamera, size, metricDepth)
     expect(scale.state).toBe('metric')
     expect(isCalibrated(scale)).toBe(true)
     expect(scale.a).toBe(0.5)

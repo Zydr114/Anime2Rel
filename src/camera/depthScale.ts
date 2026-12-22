@@ -120,11 +120,14 @@ export function calibrateDepth(camera: CameraDoc, size: Size, depth: DepthResult
     const k = samples.length ? quantile(samples.map(({ d, w }) => w / (Math.max(d, 0) + shift)), 0.5) : 1 / (camera.height * (1 + shift))
     return { a: k, b: k * shift, far, state, samples: samples.length, inliers: 0 }
   }
-  if (!depth) return approx('noDepth', [])
-  // 绝对深度模型直接输出以米为单位的距离，无需按地面做相对尺度拟合
-  if (depth.metricScale) {
-    return { ...depth.metricScale, state: 'metric', samples: 0, inliers: 0 }
+  const fallback = (state: DepthScaleState, samples: Sample[]): CalibratedDepth => {
+    // 绝对深度模型在画面没有可见地面（或地面拟合不可靠）时，直接使用模型输出的米制尺度
+    if (depth?.metricScale) {
+      return { ...depth.metricScale, state: 'metric', samples: samples.length, inliers: 0 }
+    }
+    return approx(state, samples)
   }
+  if (!depth) return approx('noDepth', [])
 
   const { width: gw, height: gh } = depth.guideSize
   const step = Math.max(1, Math.floor(Math.sqrt((gw * gh) / SAMPLES)))
@@ -139,12 +142,12 @@ export function calibrateDepth(camera: CameraDoc, size: Size, depth: DepthResult
       const g = groundPoint(camera, size, { x: ((x + 0.5) * size.width) / gw, y: ((y + 0.5) * size.height) / gh })
       if (g && -g[2] < GROUND_FAR * camera.height) samples.push({ d, w: -1 / g[2] })
     }
-  if (samples.length < MIN_SAMPLES) return approx('noGround', samples)
+  if (samples.length < MIN_SAMPLES) return fallback('noGround', samples)
 
   const result = fit(samples)
-  if (!result || result.inliers.length < Math.max(MIN_INLIERS, MIN_INLIER_RATIO * samples.length)) return approx('fewInliers', samples)
+  if (!result || result.inliers.length < Math.max(MIN_INLIERS, MIN_INLIER_RATIO * samples.length)) return fallback('fewInliers', samples)
   const ds = result.inliers.map((s) => s.d)
-  if (quantile(ds, 0.9) - quantile(ds, 0.1) < MIN_RANGE) return approx('narrow', samples)
+  if (quantile(ds, 0.9) - quantile(ds, 0.1) < MIN_RANGE) return fallback('narrow', samples)
   // 比照片中最远的景物还远的部分当作远处
   const farthest = result.a * quantile(scene, 0.02) + result.b
   return { a: result.a, b: result.b, far: farthest > 0 ? Math.min(far, 1 / farthest) : far, state: 'ground', samples: samples.length, inliers: result.inliers.length }

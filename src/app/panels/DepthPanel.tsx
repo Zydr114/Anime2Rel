@@ -66,6 +66,7 @@ function EstimateSection() {
         value={modelId}
         options={MODEL_IDS.map((id) => ({ value: id, label: t.depth.modelShort[id] }))}
         onChange={(next) => {
+          if (next === useDepth.getState().settings.modelId) return
           useDepth.getState().setSettings({ modelId: next })
           reloadDepth()
         }}

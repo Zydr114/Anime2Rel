@@ -41,9 +41,10 @@ describe('depthToNormals', () => {
     const depth = Float32Array.from({ length: w * h }, (_, i) => (i % w < 20 ? 0.9 : 0.05))
     const down = new Float32Array(w * h)
     down[5 * w + 5] = 1
-    const { confidence } = depthToNormals(depth, w, h, opts, undefined, down)
+    const { normal, confidence } = depthToNormals(depth, w, h, opts, undefined, down)
     expect(confidence[10 * w + 20]).toBeLessThan(0.2)
     expect(confidence[10 * w + 5]).toBeGreaterThan(0.95)
     expect(confidence[5 * w + 5]).toBe(0)
+    expect(normal[(5 * w + 5) * 3 + 2]).toBeCloseTo(1, 5)
   })
 })

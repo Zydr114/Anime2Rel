@@ -11,9 +11,17 @@ import { detectVisibleLights } from './visible'
  * @param rgba 分析分辨率的 sRGB 背景
  * @param depth、sky 已缩放到同一分辨率的深度与天空遮罩
  */
-export function analyze(rgba: Uint8ClampedArray, width: number, height: number, depth: Float32Array, sky: Float32Array | null, fovDeg: number): AnalysisResult {
+export function analyze(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  depth: Float32Array,
+  sky: Float32Array | null,
+  fovDeg: number,
+  normalShift?: number,
+): AnalysisResult {
   const t0 = performance.now()
-  const scene = prepareScene(rgba, width, height, depth, sky, fovDeg)
+  const scene = prepareScene(rgba, width, height, depth, sky, fovDeg, normalShift)
   const visible = detectVisibleLights(scene)
   const shading = estimateShading(scene)
   const contour = estimateContours(scene)

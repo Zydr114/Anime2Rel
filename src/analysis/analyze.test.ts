@@ -36,6 +36,13 @@ describe('analyze', () => {
     expect(main.sources).toContain('A')
     expect(angleBetween(main.direction, sun) / DEG).toBeLessThan(2)
     expect(main.intensity).toBeGreaterThan(0.05)
+
+    // 绝对深度模型的最远处逆深度可能大于 0.1（例如 0.15），无天空遮罩时也应识别为太阳而非点光源
+    const s = renderScene(W, H, { direction: sun, color: [0.9, 0.8, 0.65], ambient: [0.15, 0.17, 0.2], sunInView: true })
+    const metricDepth = Float32Array.from(s.depth, (d) => 0.15 + 0.85 * d)
+    const mr = analyze(s.rgba, W, H, metricDepth, null, 60, 1e-4)
+    expect(mr.candidates[0].type).toBe('directional')
+    expect(mr.candidates[0].sources).toContain('A')
   })
 
   it('marks an overcast scene as diffuse with a soft sky light', () => {
