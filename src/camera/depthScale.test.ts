@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sceneDepth } from '@/algo/camera'
 import type { DepthResult } from '@/depth/protocol'
-import { calibrateDepth } from './depthScale'
+import { calibrateDepth, isCalibrated } from './depthScale'
 import { groundPoint } from './geometry'
 import { DEFAULT_CAMERA, type CameraDoc } from './model'
 
@@ -42,8 +42,29 @@ describe('depth calibration', () => {
     const camera = { ...DEFAULT_CAMERA, pitch: 0.7, height: 2 }
     const scale = calibrateDepth(camera, size, scene(camera, 0.6, 0.005))
     expect(scale.state).toBe('noGround')
+    expect(isCalibrated(scale)).toBe(false)
     // 最近处在相机高度的距离上
     expect(sceneDepth(1, scale)).toBeCloseTo(2, 6)
     expect(calibrateDepth(camera, size, undefined).state).toBe('noDepth')
+  })
+
+  it('uses metricScale directly without ground fitting when the depth model outputs absolute meters', () => {
+    const camera = { ...DEFAULT_CAMERA, pitch: 0.7, height: 2 } // 看向天空，画面中没有地面
+    const metricDepth = {
+      depth: new Float32Array(guide.width * guide.height).fill(0.5),
+      sky: new Float32Array(guide.width * guide.height),
+      guideSize: guide,
+      depthType: 'metric',
+      metricScale: { a: 0.5, b: 0, far: 20 },
+      metricRange: { min: 2, max: 15 },
+    } as unknown as DepthResult
+    const scale = calibrateDepth(camera, size, metricDepth)
+    expect(scale.state).toBe('metric')
+    expect(isCalibrated(scale)).toBe(true)
+    expect(scale.a).toBe(0.5)
+    expect(scale.b).toBe(0)
+    expect(scale.far).toBe(20)
+    expect(sceneDepth(0.5, scale)).toBeCloseTo(4, 6)
+    expect(sceneDepth(1, scale)).toBeCloseTo(2, 6)
   })
 })

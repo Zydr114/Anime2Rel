@@ -11,9 +11,14 @@ import type { DepthResult } from '@/depth/protocol'
 import { groundPoint } from './geometry'
 import type { CameraDoc } from './model'
 
-/** 校准状态：按地面校准，或使用近似深度的原因 */
-export const DEPTH_SCALE_STATES = ['ground', 'noDepth', 'noGround', 'fewInliers', 'narrow'] as const
+/** 校准状态：模型直接输出绝对深度、按地面校准，或使用近似深度的原因 */
+export const DEPTH_SCALE_STATES = ['metric', 'ground', 'noDepth', 'noGround', 'fewInliers', 'narrow'] as const
 export type DepthScaleState = (typeof DEPTH_SCALE_STATES)[number]
+
+/** 深度是否具有真实米制尺度（来自绝对深度模型或地面校准） */
+export function isCalibrated(scale: CalibratedDepth): boolean {
+  return scale.state === 'metric' || scale.state === 'ground'
+}
 
 export interface CalibratedDepth extends DepthScale {
   state: DepthScaleState
@@ -116,6 +121,10 @@ export function calibrateDepth(camera: CameraDoc, size: Size, depth: DepthResult
     return { a: k, b: k * shift, far, state, samples: samples.length, inliers: 0 }
   }
   if (!depth) return approx('noDepth', [])
+  // 绝对深度模型直接输出以米为单位的距离，无需按地面做相对尺度拟合
+  if (depth.metricScale) {
+    return { ...depth.metricScale, state: 'metric', samples: 0, inliers: 0 }
+  }
 
   const { width: gw, height: gh } = depth.guideSize
   const step = Math.max(1, Math.floor(Math.sqrt((gw * gh) / SAMPLES)))

@@ -12,7 +12,9 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   repository: { url: string }
   dependencies: Record<string, string>
 }
-const models = JSON.parse(readFileSync(new URL('./src/depth/models.json', import.meta.url), 'utf8')) as { repo: string; revision: string }
+const modelsManifest = JSON.parse(readFileSync(new URL('./src/depth/models.json', import.meta.url), 'utf8')) as {
+  models: Record<string, { name: string; repo: string; upstreamUrl: string; revision: string; license: string }>
+}
 const text = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 // 跨域隔离响应头：只有 WASM 多线程回退路径需要，开发和预览服务器与线上配置保持一致。
@@ -55,12 +57,12 @@ const vendoredNotices = [
     license: 'MIT',
     text: text('./licenses/onnxruntime-LICENSE') + '\n\n' + text('./licenses/onnxruntime-ThirdPartyNotices.txt'),
   },
-  {
-    name: `Depth Anything V2 Small 模型权重（ONNX 转换版 ${models.repo}@${models.revision.slice(0, 8)}）`,
-    url: 'https://huggingface.co/depth-anything/Depth-Anything-V2-Small',
-    license: 'Apache-2.0',
+  ...Object.values(modelsManifest.models).map((m) => ({
+    name: `${m.name} 模型权重（ONNX 转换版 ${m.repo}@${m.revision.slice(0, 8)}）`,
+    url: m.upstreamUrl,
+    license: m.license,
     text: text('./licenses/Apache-2.0.txt'),
-  },
+  })),
 ]
 
 const ort = ortRuntime()
