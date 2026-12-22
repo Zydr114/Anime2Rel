@@ -253,6 +253,7 @@ function conformFusion(v: unknown, hasCharacter: boolean): FusionDoc {
     edge: fields(o.edge, d.edge, { wrapRadius: [0.001, 0.03], feather: [0, 3], noise: [0, 2], shrink: [0, 2] }),
     shadow: fields(o.shadow, d.shadow, { contactSize: [0.3, 3], bodyDepth: [0.05, 0.5] }, { mode: SHADOW_MODES }),
     grounding: fields(o.grounding, d.grounding, { occlusionRange: [0.05, 1], bounceRange: [0.05, 1] }),
+    backgroundRelight: fields(o.backgroundRelight, d.backgroundRelight),
     depth: typeof o.depth === 'number' ? num(o.depth, 0.5, 0, 1) : null,
     ground: hasCharacter ? uv(o.ground) : null,
   }

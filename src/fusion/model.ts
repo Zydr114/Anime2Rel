@@ -76,13 +76,23 @@ export interface FusionDoc {
     bounce: number
     bounceRange: number
   }
+  /** 背景同步重光照：使用与立绘相同的光源，按背景深度与重建法线实时重打光 */
+  backgroundRelight: {
+    enabled: boolean
+    /** 重光照强度 [0,1] */
+    strength: number
+    /** 深度感知阴影强度 [0,1] */
+    shadow: number
+    /** 背景表面高光强度 [0,1] */
+    specular: number
+  }
   /** 立绘所在深度（归一化逆深度）；null 为自动，取接地点处的背景深度 */
   depth: number | null
   /** 接地点（立绘 UV，左上角为原点）；null 为自动，取不透明区域包围盒底边的中点 */
   ground: { u: number; v: number } | null
 }
 
-export type FusionSection = 'colorMatch' | 'relight' | 'normals' | 'edge' | 'shadow' | 'grounding'
+export type FusionSection = 'colorMatch' | 'relight' | 'normals' | 'edge' | 'shadow' | 'grounding' | 'backgroundRelight'
 
 export const DEFAULT_FUSION: FusionDoc = {
   colorMatch: { whiteBalance: 0.7, tone: 0.4, chroma: 0.3, saturation: 0.3, skinProtect: true },
@@ -91,6 +101,7 @@ export const DEFAULT_FUSION: FusionDoc = {
   edge: { lightWrap: 0.15, wrapRadius: 0.008, feather: 0.5, noise: 1, decontaminate: true, shrink: 0 },
   shadow: { contact: 0.5, contactSize: 1, contactSoftness: 0.6, cast: 0.6, castSoftness: 0.3, mode: 'plane', self: 0, bodyDepth: 0.15 },
   grounding: { occlusion: 0, occlusionRange: 0.25, bounce: 0, bounceRange: 0.3 },
+  backgroundRelight: { enabled: false, strength: 0.6, shadow: 0.5, specular: 0.2 },
   depth: null,
   ground: null,
 }

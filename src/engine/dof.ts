@@ -7,7 +7,7 @@
  * 采样半径取周围 16×16 像素块内弥散圆的最大值，按采样间距选用 mipmap 级别做预模糊。
  */
 import * as THREE from 'three/webgpu'
-import { abs, dot, exp, float, floor, Fn, If, length, log2, Loop, max, min, mix, mx_noise_float, pow, screenCoordinate, screenUV, select, sign, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl'
+import { abs, dot, exp, float, floor, Fn, fwidth, If, length, log2, Loop, max, min, mix, mx_noise_float, pow, screenCoordinate, screenUV, select, sign, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl'
 import { DEPTH_SHIFT, MIN_PSEUDO_DEPTH } from '@/focus/dof'
 import { MAX_REGIONS } from '@/focus/model'
 import { BOKEH_SAMPLES, type FocusParams } from '@/focus/params'
@@ -299,9 +299,14 @@ export function createCharacterDepthPass(
   u: DofUniforms,
   input: { p: Vec2Node; uv: Vec2Node; alpha: FloatNode; inside: FloatNode; relief: FloatNode; hasRelief: FloatNode; background: FloatNode },
 ) {
-  const depth = select(input.alpha.greaterThan(0.004), characterDepthNode(u, input.relief, input.hasRelief), float(1).div(u.planeZ).sub(DEPTH_SHIFT))
+  // 半透明边缘在平面深度与起伏深度之间平滑过渡，避免 alpha 阈值跳变造成 1px 遮挡杂边
+  const planeDepth = float(1).div(u.planeZ).sub(DEPTH_SHIFT)
+  const reliefDepth = characterDepthNode(u, input.relief, input.hasRelief)
+  const depth = mix(planeDepth, reliefDepth, smoothstep(0.02, 0.5, input.alpha))
   const delta = input.background.sub(depth)
-  const behind = smoothstep(u.tolerance.sub(u.softness.mul(0.5)), u.tolerance.add(u.softness.mul(0.5)), delta)
+  // 深度跳变处按屏幕空间导数自动补足抗锯齿过渡宽度，避免细小锯齿
+  const halfSoft = max(u.softness.mul(0.5), min(fwidth(delta).mul(0.5), 0.015))
+  const behind = smoothstep(u.tolerance.sub(halfSoft), u.tolerance.add(halfSoft), delta)
   const inMedium = max(delta.sub(u.tolerance), 0)
   const wave = waterWave(u, input.p)
   let mask: FloatNode = float(0)
@@ -330,22 +335,49 @@ export function createCharacterDofPass(u: DofUniforms, layer: TextureNode, depth
   return material(node())
 }
 
-/** 遮挡层：比立绘近的背景像素（预乘 alpha = 遮挡强度），按背景的弥散圆模糊 */
+/** 遮挡层：比立绘近的背景像素（预乘 alpha = 遮挡强度），按背景的弥散圆模糊；未开景深或合焦处走快速 5 点深度感知抗锯齿，避免 48 点开销与 mip 渗色 */
 export function createOcclusionPass(u: DofUniforms, prep: TextureNode, tiles: TextureNode, depth: TextureNode) {
   const node = Fn(() => {
     const center = sampleLevel(prep, screenUV)
     const m = sampleLevel(depth, screenUV).g
-    return gather(u, {
-      center: vec4(center.rgb.mul(m), m),
-      centerCoc: center.a,
-      radius: max(max(tileRadius(u, tiles), abs(center.a)), OCCLUSION_AA),
-      minSize: OCCLUSION_AA,
-      sample: (uv, lod) => {
-        const s = sampleLevel(prep, uv, lod)
-        const ms = sampleLevel(depth, uv, lod).g
-        return { color: vec4(s.rgb.mul(ms), ms), coc: s.a }
-      },
+    const base = vec4(center.rgb.mul(m), m)
+    const blurRadius = max(tileRadius(u, tiles), abs(center.a))
+    const result = base.toVar()
+    // 景深关闭或局部合焦时用 5 点半像素对角抗锯齿（lod = 0），防止低级 mip 把远景颜色渗入前景边缘
+    If(u.bypass.greaterThan(0.5).or(blurRadius.lessThanEqual(OCCLUSION_AA + 0.25)), () => {
+      const stepUv = vec2(0.5).div(u.targetSize)
+      const offsets = [vec2(1, 1), vec2(-1, 1), vec2(1, -1), vec2(-1, -1)]
+      let sum: Vec4Node = base.mul(0.4)
+      for (const o of offsets) {
+        const uv = screenUV.add(o.mul(stepUv))
+        const s = sampleLevel(prep, uv, 0)
+        const ms = sampleLevel(depth, uv, 0).g
+        sum = sum.add(vec4(s.rgb.mul(ms), ms).mul(0.15))
+      }
+      result.assign(sum)
+    }).Else(() => {
+      result.assign(
+        gather(u, {
+          center: base,
+          centerCoc: center.a,
+          radius: max(blurRadius, OCCLUSION_AA),
+          minSize: OCCLUSION_AA,
+          sample: (uv, lod) => {
+            // 跨遮挡边界时降低 mip 层级，减少背景颜色通过粗 mip 渗入前景遮挡物边缘
+            const fineM = sampleLevel(depth, uv, 0).g
+            const coarseM = sampleLevel(depth, uv, lod).g
+            const edge = abs(fineM.sub(coarseM))
+            const safeLod = mix(lod, float(0), smoothstep(0.05, 0.25, edge))
+            const s = sampleLevel(prep, uv, safeLod)
+            const ms = sampleLevel(depth, uv, safeLod).g
+            // 远景非遮挡像素不应稀释前景遮挡物的覆盖率
+            const coc = select(ms.lessThan(0.01).and(s.a.lessThan(center.a)), float(0), s.a)
+            return { color: vec4(s.rgb.mul(ms), ms), coc }
+          },
+        }),
+      )
     })
+    return result
   })
   return material(node())
 }

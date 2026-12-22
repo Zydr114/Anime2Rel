@@ -352,7 +352,30 @@ function LightEditor({ light }: { light: Light }) {
       [id, update],
     ),
   )
+  const onPosX = useGestureChange(
+    useCallback(
+      (v: number) => {
+        const bg = useApp.getState().doc.background
+        const cur = currentLight(id)
+        if (!bg || !cur) return
+        update({ position: { ...cur.position, x: (v / 100) * bg.width } })
+      },
+      [id, update],
+    ),
+  )
+  const onPosY = useGestureChange(
+    useCallback(
+      (v: number) => {
+        const bg = useApp.getState().doc.background
+        const cur = currentLight(id)
+        if (!bg || !cur) return
+        update({ position: { ...cur.position, y: (v / 100) * bg.height } })
+      },
+      [id, update],
+    ),
+  )
   const onDepth = useGestureChange(useCallback((v: number) => update({ position: { ...currentLight(id)!.position, depth: v / 100 } }), [id, update]))
+  const background = useApp((s) => s.doc.background)
   const onKelvin = useGestureChange(useCallback((v: number) => update({ kelvin: v, color: kelvinToRgb(v) }), [update]))
   const onIntensity = useGestureChange(useCallback((v: number) => update({ intensity: v }), [update]))
   const onSoftness = useGestureChange(useCallback((v: number) => update({ softness: v / 100 }), [update]))
@@ -385,6 +408,30 @@ function LightEditor({ light }: { light: Light }) {
         </>
       ) : (
         <>
+          {background && (
+            <>
+              <SliderField
+                label={t.light.posX}
+                value={(light.position.x / Math.max(background.width, 1)) * 100}
+                min={0}
+                max={100}
+                step={0.5}
+                format={formatPercent}
+                onChange={onPosX}
+                testId="light-pos-x"
+              />
+              <SliderField
+                label={t.light.posY}
+                value={(light.position.y / Math.max(background.height, 1)) * 100}
+                min={0}
+                max={100}
+                step={0.5}
+                format={formatPercent}
+                onChange={onPosY}
+                testId="light-pos-y"
+              />
+            </>
+          )}
           <SliderField label={t.light.depth} value={light.position.depth * 100} min={0} max={100} format={formatPercent} onChange={onDepth} testId="light-depth" />
         </>
       )}

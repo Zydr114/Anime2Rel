@@ -189,6 +189,7 @@ describe('fusion', () => {
   it('merges section updates and keeps the character depth and ground point on reset', () => {
     const s = useApp.getState()
     s.updateFusion('relight', { style: 'cel' })
+    useApp.getState().updateFusion('backgroundRelight', { enabled: true, strength: 0.8, shadow: 0.7, specular: 0.4 })
     useApp.getState().updateFusion('grounding', { occlusion: 0.5 })
     useApp.getState().updateFusion('shadow', { mode: 'surface', bodyDepth: 0.3 })
     useApp.getState().setCharDepth(0.4)
@@ -197,6 +198,7 @@ describe('fusion', () => {
     expect(useApp.getState().doc.fusion).toEqual({ ...DEFAULT_FUSION, depth: 0.4, ground: { u: 0.4, v: 0.9 } })
     useApp.getState().undo()
     expect(useApp.getState().doc.fusion.relight).toEqual({ ...DEFAULT_FUSION.relight, style: 'cel' })
+    expect(useApp.getState().doc.fusion.backgroundRelight).toEqual({ enabled: true, strength: 0.8, shadow: 0.7, specular: 0.4 })
     // 接地点只对原来的立绘有意义
     useApp.getState().setCharacter(asset('ch2', 100, 200))
     expect(useApp.getState().doc.fusion.ground).toBeNull()
