@@ -1,13 +1,96 @@
 {
-  "name": "depth-anything-v2-small",
-  "repo": "onnx-community/depth-anything-v2-small",
-  "revision": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
-  "license": "Apache-2.0",
+  "defaultModel": "depth-anything-v2-metric-indoor-small",
   "partSize": 20971520,
-  "variants": {
-    "q4f16": { "file": "model_q4f16.onnx", "size": 19126267, "sha256": "eca72971aea64216d767c70c534160de53b5435b588d362bac6dbd5a73f9bf1e" },
-    "fp16": { "file": "model_fp16.onnx", "size": 49642442, "sha256": "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04" },
-    "q4": { "file": "model_q4.onnx", "size": 27404416, "sha256": "5d55b02762e1907589158af3e366bd61ddf648155852a07bbf5e3a074639fcf8" },
-    "int8": { "file": "model_int8.onnx", "size": 27258801, "sha256": "01aa7a23de3f4a0ee1a2bb9997e6918104c85a9f95dea46d27b9b3fb0c6b9001" }
+  "models": {
+    "depth-anything-v2-metric-indoor-small": {
+      "id": "depth-anything-v2-metric-indoor-small",
+      "name": "depth-anything-v2-metric-indoor-small",
+      "repo": "Rishabh12j/depth-anything-v2-metric-indoor-small-ONNX",
+      "upstreamUrl": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf",
+      "revision": "9997d351b740748a0e9d6fa9ccd307a2d7553732",
+      "license": "Apache-2.0",
+      "depthType": "metric",
+      "maxDepth": 20,
+      "pathPrefix": "onnx",
+      "inputSize": { "mode": "dynamic", "shortSide": 518, "patch": 14, "maxAspect": 3 },
+      "sources": { "hf": true, "modelscope": false },
+      "gpuOrder": ["fp16", "fp32"],
+      "cpuOrder": ["int8", "fp32"],
+      "variants": {
+        "fp16": {
+          "file": "model_fp16.onnx",
+          "size": 49809452,
+          "sha256": "1751b81d9546df5601ff3c78e3de99eaf143004d11c505b1b31f0db3d43c0ba7"
+        },
+        "int8": {
+          "file": "model_quantized.onnx",
+          "size": 27284935,
+          "sha256": "8f2f0517c453c2f92020ba69bd954557d58e318a2aec9bb76dd8bbfd507b386e"
+        },
+        "fp32": {
+          "file": "model.onnx",
+          "size": 99124506,
+          "sha256": "c030d091f7bc81d6ae984b932f69cef5a28d1056f6b3993a5cfbd28c298a7ed5"
+        }
+      }
+    },
+    "depth-anything-v2-metric-outdoor-small": {
+      "id": "depth-anything-v2-metric-outdoor-small",
+      "name": "depth-anything-v2-metric-outdoor-small",
+      "repo": "k-okada/depth-anything-v2-metric-small-onnx",
+      "upstreamUrl": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-VKITTI-Small",
+      "revision": "5494458701c7274fa82af484e2f2d226c948b54d",
+      "license": "Apache-2.0",
+      "depthType": "metric",
+      "maxDepth": 80,
+      "pathPrefix": "",
+      "inputSize": { "mode": "fixed", "width": 518, "height": 518 },
+      "sources": { "hf": true, "modelscope": false },
+      "gpuOrder": ["fp32"],
+      "cpuOrder": ["fp32"],
+      "variants": {
+        "fp32": {
+          "file": "depth_anything_v2_metric_vkitti_vits_518.onnx",
+          "size": 98983136,
+          "sha256": "9256c8f08614c46c848e1b564d58e90cff09d04bfd572e0fe187a4fafd750a5c"
+        }
+      }
+    },
+    "depth-anything-v2-small": {
+      "id": "depth-anything-v2-small",
+      "name": "depth-anything-v2-small",
+      "repo": "onnx-community/depth-anything-v2-small",
+      "upstreamUrl": "https://huggingface.co/depth-anything/Depth-Anything-V2-Small",
+      "revision": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
+      "license": "Apache-2.0",
+      "depthType": "relative",
+      "pathPrefix": "onnx",
+      "inputSize": { "mode": "dynamic", "shortSide": 518, "patch": 14, "maxAspect": 3 },
+      "sources": { "hf": true, "modelscope": true },
+      "gpuOrder": ["q4f16", "fp16", "q4"],
+      "cpuOrder": ["q4"],
+      "variants": {
+        "q4f16": {
+          "file": "model_q4f16.onnx",
+          "size": 19126267,
+          "sha256": "eca72971aea64216d767c70c534160de53b5435b588d362bac6dbd5a73f9bf1e"
+        },
+        "fp16": {
+          "file": "model_fp16.onnx",
+          "size": 49642442,
+          "sha256": "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04"
+        },
+        "q4": {
+          "file": "model_q4.onnx",
+          "size": 27404416,
+          "sha256": "5d55b02762e1907589158af3e366bd61ddf648155852a07bbf5e3a074639fcf8"
+        },
+        "int8": {
+          "file": "model_int8.onnx",
+          "size": 27258801,
+          "sha256": "01aa7a23de3f4a0ee1a2bb9997e6918104c85a9f95dea46d27b9b3fb0c6b9001"
+        }
+      }
+    }
   }
 }

@@ -430,6 +430,11 @@ export const zhCN = {
     reestimate: '重新估计',
     scale: {
       title: '深度校准',
+      metric: (min?: number, max?: number) =>
+        min !== undefined && max !== undefined
+          ? `绝对深度（米）：模型直接输出距离（约 ${min.toFixed(1)}–${max.toFixed(1)} m），无需地面拟合`
+          : '绝对深度（米）：模型直接输出距离，无需地面拟合',
+      metricShort: '绝对深度（米）',
       ground: (inliers: number, samples: number) => `已按地面校准：地面一侧 ${samples} 个采样点中 ${inliers} 个符合`,
       groundShort: '已按地面校准',
       approx: '使用近似深度',
@@ -439,7 +444,7 @@ export const zhCN = {
         fewInliers: '符合地面的像素太少',
         narrow: '地面的远近范围太小',
       },
-      hint: '深度模型只给出相对远近。这里按标定的地面换算成距离，灯的明暗与衰减、3D 视图都按它计算；换算不了时按地面的平均比例近似。',
+      hint: '绝对深度模型直接输出以米为单位的距离；相对深度模型会按标定的地面换算成距离，灯的明暗与衰减、雾效、贴地阴影和 3D 视图都按它计算。',
     },
     view: '调试视图',
     views: {
@@ -453,12 +458,24 @@ export const zhCN = {
     edgeAlign: '边缘对齐',
     edgeAlignHint: '边缘对齐：关闭后显示模型输出的直接放大，用于对比边缘贴合效果。',
     settings: '模型设置',
+    model: '深度模型',
+    models: {
+      'depth-anything-v2-metric-indoor-small': 'DA V2 Metric 室内（绝对深度 · 20 m）',
+      'depth-anything-v2-metric-outdoor-small': 'DA V2 Metric 室外（绝对深度 · 80 m）',
+      'depth-anything-v2-small': 'DA V2 Small（相对深度 · 轻量）',
+    },
+    modelShort: {
+      'depth-anything-v2-metric-indoor-small': 'DA V2 Metric 室内',
+      'depth-anything-v2-metric-outdoor-small': 'DA V2 Metric 室外',
+      'depth-anything-v2-small': 'DA V2 Small 相对',
+    },
     source: '模型源',
     sources: {
       self: '本站',
       hf: 'Hugging Face',
       modelscope: '魔搭 ModelScope',
     },
+    modelscopeFallbackHint: '当前模型暂未同步到魔搭，将自动从 Hugging Face 下载。',
     device: '推理方式',
     devices: {
       auto: '自动',
@@ -467,7 +484,7 @@ export const zhCN = {
     },
     precision: '精度',
     auto: '自动',
-    settingsHint: '“自动”按 WebGPU q4f16 → fp16 → q4 → WASM q4 的顺序尝试。',
+    settingsHint: '“自动”会按设备能力（WebGPU / shader-f16 / WASM）与当前模型可用精度依次尝试。',
     cache: (size: string) => `已缓存 ${size}`,
     clearCache: '清除缓存',
     cacheCleared: '已清除模型缓存',

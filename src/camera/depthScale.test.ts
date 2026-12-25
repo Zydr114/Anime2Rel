@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sceneDepth } from '@/algo/camera'
 import type { DepthResult } from '@/depth/protocol'
-import { calibrateDepth } from './depthScale'
+import { calibrateDepth, isCalibrated } from './depthScale'
 import { groundPoint } from './geometry'
 import { DEFAULT_CAMERA, type CameraDoc } from './model'
 
@@ -42,8 +42,40 @@ describe('depth calibration', () => {
     const camera = { ...DEFAULT_CAMERA, pitch: 0.7, height: 2 }
     const scale = calibrateDepth(camera, size, scene(camera, 0.6, 0.005))
     expect(scale.state).toBe('noGround')
+    expect(isCalibrated(scale)).toBe(false)
     // 最近处在相机高度的距离上
     expect(sceneDepth(1, scale)).toBeCloseTo(2, 6)
     expect(calibrateDepth(camera, size, undefined).state).toBe('noDepth')
+  })
+
+  it('aligns metric depth to calibrated ground when visible and falls back to metricScale without visible ground', () => {
+    const visibleCamera = { ...DEFAULT_CAMERA, pitch: -0.2, height: 1.6 }
+    const groundedMetric = {
+      ...scene(visibleCamera, 0.6, 0.005),
+      depthType: 'metric',
+      metricScale: { a: 0.5, b: 0, far: 20 },
+      metricRange: { min: 2, max: 15 },
+    } as unknown as DepthResult
+    const grounded = calibrateDepth(visibleCamera, size, groundedMetric)
+    expect(grounded.state).toBe('ground')
+    expect(isCalibrated(grounded)).toBe(true)
+
+    const skyCamera = { ...DEFAULT_CAMERA, pitch: 0.7, height: 2 } // 看向天空，画面中没有地面
+    const metricDepth = {
+      depth: new Float32Array(guide.width * guide.height).fill(0.5),
+      sky: new Float32Array(guide.width * guide.height),
+      guideSize: guide,
+      depthType: 'metric',
+      metricScale: { a: 0.5, b: 0, far: 20 },
+      metricRange: { min: 2, max: 15 },
+    } as unknown as DepthResult
+    const scale = calibrateDepth(skyCamera, size, metricDepth)
+    expect(scale.state).toBe('metric')
+    expect(isCalibrated(scale)).toBe(true)
+    expect(scale.a).toBe(0.5)
+    expect(scale.b).toBe(0)
+    expect(scale.far).toBe(20)
+    expect(sceneDepth(0.5, scale)).toBeCloseTo(4, 6)
+    expect(sceneDepth(1, scale)).toBeCloseTo(2, 6)
   })
 })

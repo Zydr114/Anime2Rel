@@ -49,7 +49,17 @@ async function run(assetId: string, depth: DepthResult, apply: boolean): Promise
     const size = fitWithin(asset, ANALYSIS_MAX_EDGE)
     const bitmap = await createImageBitmap(asset.bitmap, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' })
     const result = await remote().analyze(
-      Comlink.transfer({ bitmap, depth: depth.depth, sky: depth.sky, depthSize: depth.guideSize, fovDeg: useApp.getState().doc.camera.fovDeg }, [bitmap]),
+      Comlink.transfer(
+        {
+          bitmap,
+          depth: depth.depth,
+          sky: depth.sky,
+          depthSize: depth.guideSize,
+          fovDeg: useApp.getState().doc.camera.fovDeg,
+          normalShift: depth.metricScale ? 1e-4 : undefined,
+        },
+        [bitmap],
+      ),
     )
     if (inputs.get(assetId)?.run !== id) return
     useLighting.getState().setAnalysis(assetId, { state: 'done', result })

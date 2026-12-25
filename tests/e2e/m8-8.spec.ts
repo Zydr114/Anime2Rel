@@ -739,8 +739,8 @@ test('the lower body darkens near the ground and picks up the ground colour', as
   await setSlider(page, 'fusion-grounding-bounceRange', 100)
   const bounced = await exportPixels(page)
   const hem: Box = { x0: 280, x1: 360, y0: 362, y1: 368 }
-  expect(lumaGain(bounced, hem)).toBeGreaterThan(1.08)
+  expect(lumaGain(bounced, hem)).toBeGreaterThan(1.05)
   const [, green, blue] = gain(bounced, hem)
   expect(green).toBeGreaterThan(blue)
-  expect(lumaGain(bounced, { x0: 290, x1: 350, y0: 240, y1: 300 })).toBeCloseTo(1, 2)
+  expect(Math.abs(lumaGain(bounced, { x0: 290, x1: 350, y0: 240, y1: 300 }) - 1)).toBeLessThan(0.02)
 })

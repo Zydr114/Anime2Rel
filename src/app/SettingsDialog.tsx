@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dialog } from 'mdui/components/dialog.js'
-import { MODEL_SOURCES, PRECISIONS } from '@/depth/models'
+import { hasModelSource, MODEL_IDS, MODEL_SOURCES, modelPrecisions } from '@/depth/models'
 import { clearModelCache, modelCacheSize, reloadDepth } from '@/depth/service'
 import { t } from '@/i18n'
 import { THEME_CHOICES, useAppearance } from '@/state/appearance'
@@ -109,6 +109,8 @@ function DepthModelSection() {
   }, [modelState])
 
   const change = (update: Partial<DepthSettings>) => {
+    const prev = useDepth.getState().settings
+    if ((Object.keys(update) as (keyof DepthSettings)[]).every((k) => prev[k] === update[k])) return
     useDepth.getState().setSettings(update)
     reloadDepth()
   }
@@ -118,9 +120,19 @@ function DepthModelSection() {
     setCache(0)
   }
 
+  const precisions = modelPrecisions(settings.modelId)
+  const modelscopeFallback = settings.source === 'modelscope' && !hasModelSource(settings.modelId, 'modelscope')
+
   return (
     <section className="flex flex-col gap-3" data-testid="depth-settings">
       <h3 className="font-medium">{t.depth.settings}</h3>
+      <SelectField
+        label={t.depth.model}
+        value={settings.modelId}
+        options={MODEL_IDS.map((id) => ({ value: id, label: t.depth.models[id] }))}
+        onChange={(modelId) => change({ modelId })}
+        testId="depth-model-select"
+      />
       <SelectField
         label={t.depth.source}
         value={settings.source}
@@ -128,6 +140,7 @@ function DepthModelSection() {
         onChange={(source) => change({ source })}
         testId="depth-source"
       />
+      {modelscopeFallback && <Hint>{t.depth.modelscopeFallbackHint}</Hint>}
       <div className="grid grid-cols-2 gap-2">
         <SelectField
           label={t.depth.device}
@@ -139,7 +152,7 @@ function DepthModelSection() {
         <SelectField
           label={t.depth.precision}
           value={settings.precision}
-          options={[{ value: 'auto' as const, label: t.depth.auto }, ...PRECISIONS.map((p) => ({ value: p, label: p }))]}
+          options={[{ value: 'auto' as const, label: t.depth.auto }, ...precisions.map((p) => ({ value: p, label: p }))]}
           onChange={(precision) => change({ precision })}
           testId="depth-precision"
         />

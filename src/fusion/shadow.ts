@@ -15,7 +15,7 @@ import type { Point } from '@/algo/geometry'
 import { focalLength } from '@/algo/normals'
 import { shade, wrapDiffuse } from '@/algo/shading'
 import { LUMA, type ShRgb, type Vec3 } from '@/algo/sh'
-import { depthScaleFor } from '@/camera/depthScale'
+import { depthScaleFor, isCalibrated } from '@/camera/depthScale'
 import { cameraUp, horizonLine } from '@/camera/geometry'
 import type { DepthResult } from '@/depth/protocol'
 import { waterActive } from '@/focus/model'
@@ -110,7 +110,7 @@ export type SurfaceState = 'ok' | 'noDepth' | 'notCalibrated'
 
 export function surfaceState(doc: DocState, background: DepthResult | undefined): SurfaceState {
   if (!doc.background || !background) return 'noDepth'
-  return depthScaleFor(doc.camera, doc.background, background).state === 'ground' ? 'ok' : 'notCalibrated'
+  return isCalibrated(depthScaleFor(doc.camera, doc.background, background)) ? 'ok' : 'notCalibrated'
 }
 
 export interface ShadowInputs {
@@ -227,7 +227,7 @@ export function shadowParams({ doc, background, info, ambient, character, ground
     }
   }
 
-  const mode: ShadowMode = s.mode === 'surface' && scale.state === 'ground' && !!background ? 'surface' : 'plane'
+  const mode: ShadowMode = s.mode === 'surface' && isCalibrated(scale) && !!background ? 'surface' : 'plane'
   const relief = character ? doc.focus.thickness * height : 0
   const reference = info?.reliefMedian ?? 0.5
   let map: ShadowMapInfo | null = null

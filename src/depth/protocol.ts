@@ -1,10 +1,12 @@
 /** 深度 Worker 与主线程之间的接口类型。 */
-import type { Attempt, Device, ModelSource, Precision } from './models'
-import type { DepthKind, Size } from './pipeline'
+import type { DepthScale } from '@/algo/camera'
+import type { Attempt, DepthType, Device, ModelId, ModelSource, Precision } from './models'
+import type { DepthKind, MetricDepthRange, Size } from './pipeline'
 
 export interface LoadRequest {
   /** 站点根地址（以 / 结尾），用于拼接自托管模型和运行时的地址 */
   siteBase: string
+  modelId: ModelId
   source: ModelSource
   device: Device | 'auto'
   precision: Precision | 'auto'
@@ -25,6 +27,7 @@ export interface AttemptFailure {
 }
 
 export interface ModelInfo extends Attempt {
+  depthType: DepthType
   fromCache: boolean
   /** 下载（或读缓存）耗时 */
   loadMs: number
@@ -50,16 +53,22 @@ export interface EstimateTimings {
 /** 一张图片的深度估计结果（引导分辨率）。 */
 export interface DepthResult {
   kind: DepthKind
+  modelId: ModelId
+  depthType: DepthType
   device: Device
   precision: Precision
   model: Size
   guideSize: Size
-  /** 边缘对齐后的深度 [0,1]，1 为最近 */
+  /** 边缘对齐后的逆深度 [0,1]，1 为最近 */
   depth: Float32Array
   /** 法线与置信度 RGBA8 */
   normal: Uint8Array
   /** 天空遮罩 [0,1]，仅背景 */
   sky: Float32Array | null
+  /** 绝对深度模型的直接米制换算参数（相对深度模型为 undefined） */
+  metricScale?: DepthScale
+  /** 绝对深度模型的场景距离范围（米） */
+  metricRange?: MetricDepthRange
   /** RGBA16F：引导滤波系数（rgb = a，a = b） */
   coefHalf: Uint16Array
   /** RGBA16F：r = 未对齐深度，g = 天空遮罩 */

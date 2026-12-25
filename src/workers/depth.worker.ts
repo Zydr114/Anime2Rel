@@ -1,5 +1,5 @@
 /**
- * 深度估计 Worker（docs/Plan.md §3.1）：加载 ONNX Runtime 与 Depth Anything V2 Small，
+ * 深度估计 Worker（docs/Plan.md §3.1）：加载 ONNX Runtime 与所选深度模型（支持绝对/米制与相对深度），
  * 按降级链选择推理后端，完成推理和全部后处理。
  */
 import * as Comlink from 'comlink'
@@ -8,12 +8,13 @@ import ortGlueUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import runtime from 'virtual:ort-runtime'
 import { toHalf } from '@/algo/half'
 import { cachedBytes, clearBlobCache, loadBlob } from '@/depth/blobStore'
-import { MODEL, modelUrls, planAttempts, type Attempt, type DeviceCaps } from '@/depth/models'
-import { guideSize, modelInputSize, postprocess, toGuide, toModelInput, type DepthKind, type Size } from '@/depth/pipeline'
+import { getModel, modelUrls, planAttempts, type Attempt, type DeviceCaps, type ModelSpec } from '@/depth/models'
+import { guideSize, modelInputSizeFor, postprocess, toGuide, toModelInput, type DepthKind, type Size } from '@/depth/pipeline'
 import type { AttemptFailure, DepthResult, DepthWorkerApi, LoadProgress, LoadRequest, LoadResult } from '@/depth/protocol'
 
 let session: ort.InferenceSession | null = null
 let active: Attempt | null = null
+let activeModel: ModelSpec | null = null
 let runtimeReady: Promise<void> | null = null
 let threads = 1
 
@@ -52,20 +53,23 @@ async function release(): Promise<void> {
   const s = session
   session = null
   active = null
+  activeModel = null
   await s?.release().catch(() => {})
 }
 
-/** 用一张小尺寸渐变图试跑，确认算子受支持且输出有限（fp16 在部分设备上会溢出）。 */
-async function selfTest(s: ort.InferenceSession): Promise<void> {
-  const size = 112
-  const data = new Float32Array(3 * size * size)
-  for (let i = 0; i < size * size; i++) {
-    const v = ((i % size) / size - 0.45) / 0.226
+/** 用一张小尺寸（或模型固定尺寸）渐变图试跑，确认算子受支持且输出有限（fp16 在部分设备上会溢出）。 */
+async function selfTest(s: ort.InferenceSession, spec: ModelSpec): Promise<void> {
+  const width = spec.inputSize.mode === 'fixed' ? spec.inputSize.width : 112
+  const height = spec.inputSize.mode === 'fixed' ? spec.inputSize.height : 112
+  const n = width * height
+  const data = new Float32Array(3 * n)
+  for (let i = 0; i < n; i++) {
+    const v = ((i % width) / width - 0.45) / 0.226
     data[i] = v
-    data[size * size + i] = v * 0.8
-    data[2 * size * size + i] = -v
+    data[n + i] = v * 0.8
+    data[2 * n + i] = -v
   }
-  const out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, size, size]) })
+  const out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, height, width]) })
   const t = out[s.outputNames[0]]
   const values = (await t.getData()) as Float32Array
   t.dispose()
@@ -93,20 +97,22 @@ async function loadModel(request: LoadRequest, onProgress: (p: LoadProgress) => 
   } catch (e) {
     return { ok: false, failures: [], message: `推理运行时加载失败：${message(e)}` }
   }
+  const spec = getModel(request.modelId)
   const caps = await deviceCaps()
-  const attempts = planAttempts(request.device, request.precision, caps)
+  const attempts = planAttempts(spec.id, request.device, request.precision, caps)
   if (attempts.length === 0) {
     const reason = request.device === 'webgpu' ? '当前浏览器不支持 WebGPU' : '所选精度需要 WebGPU 的 shader-f16 特性'
     return { ok: false, failures: [], message: reason }
   }
   const failures: AttemptFailure[] = []
   for (const attempt of attempts) {
-    const variant = MODEL.variants[attempt.precision]
+    const variant = spec.variants[attempt.precision]
+    if (!variant) continue
     let created: ort.InferenceSession | null = null
     try {
       const t0 = performance.now()
       const { bytes, fromCache } = await loadBlob(
-        { urls: modelUrls(attempt.precision, request.source, request.siteBase), size: variant.size, sha256: variant.sha256 },
+        { urls: modelUrls(spec.id, attempt.precision, request.source, request.siteBase), size: variant.size, sha256: variant.sha256 },
         (loaded, total) => onProgress({ phase: 'model', attempt, loaded, total }),
       )
       const t1 = performance.now()
@@ -117,12 +123,13 @@ async function loadModel(request: LoadRequest, onProgress: (p: LoadProgress) => 
         // 只输出错误：形状相关算子被分配到 CPU 的警告属于正常现象
         logSeverityLevel: 3,
       })
-      await selfTest(created)
+      await selfTest(created, spec)
       session = created
       active = attempt
+      activeModel = spec
       return {
         ok: true,
-        info: { ...attempt, fromCache, loadMs: t1 - t0, initMs: performance.now() - t1, threads, failures },
+        info: { ...attempt, depthType: spec.depthType, fromCache, loadMs: t1 - t0, initMs: performance.now() - t1, threads, failures },
       }
     } catch (e) {
       failures.push({ attempt, message: message(e) })
@@ -143,12 +150,12 @@ const api: DepthWorkerApi = {
   },
 
   async estimate(bitmap: ImageBitmap, kind: DepthKind): Promise<DepthResult> {
-    if (!session || !active) {
+    if (!session || !active || !activeModel) {
       bitmap.close()
       throw new Error('模型尚未加载')
     }
     const t0 = performance.now()
-    const model = modelInputSize(bitmap.width, bitmap.height)
+    const model = modelInputSizeFor(bitmap.width, bitmap.height, activeModel.inputSize)
     const modelPx = toGuide(draw(bitmap, model), kind)
     const input = toModelInput(modelPx.guide, model)
     const gSize = guideSize(bitmap.width, bitmap.height)
@@ -159,11 +166,15 @@ const api: DepthWorkerApi = {
     const out = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, model.height, model.width]) })
     const tensor = out[session.outputNames[0]]
     const raw = Float32Array.from((await tensor.getData()) as Float32Array)
+    const dims = tensor.dims
     tensor.dispose()
-    if (raw.length !== model.width * model.height) throw new Error(`模型输出尺寸异常：${tensor.dims.join('×')}`)
+    if (raw.length !== model.width * model.height) throw new Error(`模型输出尺寸异常：${dims.join('×')}`)
 
     const t2 = performance.now()
-    const maps = postprocess(kind, raw, model, kind === 'character' ? modelPx.alpha : undefined, { size: gSize, ...guidePx })
+    const maps = postprocess(kind, raw, model, kind === 'character' ? modelPx.alpha : undefined, { size: gSize, ...guidePx }, {
+      depthType: activeModel.depthType,
+      maxDepth: activeModel.maxDepth,
+    })
     const n = gSize.width * gSize.height
     const coefHalf = new Uint16Array(n * 4)
     for (let i = 0; i < coefHalf.length; i++) coefHalf[i] = toHalf(maps.coef[i])
@@ -174,6 +185,8 @@ const api: DepthWorkerApi = {
 
     const result: DepthResult = {
       kind,
+      modelId: activeModel.id,
+      depthType: activeModel.depthType,
       device: active.device,
       precision: active.precision,
       model,
@@ -181,6 +194,8 @@ const api: DepthWorkerApi = {
       depth: maps.depth,
       normal: maps.normal,
       sky: maps.sky,
+      metricScale: maps.metricScale,
+      metricRange: maps.metricRange,
       coefHalf,
       auxHalf,
       timings: { prepare: t1 - t0, inference: t2 - t1, post: t3 - t2 },

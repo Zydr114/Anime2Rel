@@ -53,6 +53,8 @@ export interface AnalysisRequest {
   sky: Float32Array | null
   depthSize: Size
   fovDeg: number
+  /** 法线计算使用的逆深度平移量 β；绝对深度模型无需经验偏移 0.1 */
+  normalShift?: number
 }
 
 export interface AnalysisWorkerApi {

@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { linearToHex } from '@/algo/color'
 import { DUST_FAR_RANGE, DUST_NEAR_RANGE, DUST_SEED_RANGE, FOG_START_RANGE, NOISE_SIZE_RANGE, type AtmosphereDoc, type AtmosphereSection } from '@/atmosphere/model'
 import { currentAutoFogColor } from '@/atmosphere/service'
-import { depthScaleFor } from '@/camera/depthScale'
+import { depthScaleFor, isCalibrated } from '@/camera/depthScale'
 import { t } from '@/i18n'
 import { getDepthResult, useDepth } from '@/state/depth'
 import { useApp } from '@/state/store'
@@ -57,7 +57,7 @@ function useSceneState() {
   const depth = getDepthResult(background?.id)
   return {
     hasDepth: !!depth,
-    approximate: !!background && !!depth && depthScaleFor(camera, background, depth).state !== 'ground',
+    approximate: !!background && !!depth && !isCalibrated(depthScaleFor(camera, background, depth)),
     hasLights: lights.some((l) => l.enabled && l.intensity > 0),
   }
 }

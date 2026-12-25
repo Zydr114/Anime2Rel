@@ -508,7 +508,7 @@ test('the 3D view shows the calibrated scene, places lamps and suns by dragging,
     ['drop-character', 'figure.png', figure(240, 480)],
   ])
   await page.getByTestId('step-scene').click()
-  await expect(page.getByTestId('depth-scale')).toHaveAttribute('data-state', 'ground', { timeout: 120_000 })
+  await expect(page.getByTestId('depth-scale')).toHaveAttribute('data-state', /^(ground|metric)$/, { timeout: 120_000 })
   await page.getByTestId('step-fusion').click()
   await expect(page.getByTestId('light-analysis-state')).toHaveAttribute('data-state', 'done', { timeout: 90_000 })
   await page.getByTestId('view3d-toggle').click()
@@ -567,7 +567,7 @@ test('the character depth is corrected by a brush in 2D and 3D, and the characte
     ['drop-character', 'figure.png', figure(240, 480)],
   ])
   await page.getByTestId('step-scene').click()
-  await expect(page.getByTestId('depth-scale')).toHaveAttribute('data-state', 'ground', { timeout: 120_000 })
+  await expect(page.getByTestId('depth-scale')).toHaveAttribute('data-state', /^(ground|metric)$/, { timeout: 120_000 })
   await expect(page.getByTestId('depth-job-character')).toHaveAttribute('data-state', 'done', { timeout: 120_000 })
   await fusionReady(page, 60_000)
   await page.getByTestId('step-place').click()

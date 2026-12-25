@@ -1,13 +1,14 @@
 import { useCallback, useRef } from 'react'
 import type { SegmentedButtonGroup } from 'mdui/components/segmented-button-group.js'
 import type { Switch } from 'mdui/components/switch.js'
-import { depthScaleFor } from '@/camera/depthScale'
+import { depthScaleFor, isCalibrated } from '@/camera/depthScale'
 import { reestimate, reloadDepth } from '@/depth/service'
-import type { Attempt } from '@/depth/models'
+import { MODEL_IDS, type Attempt } from '@/depth/models'
 import { t } from '@/i18n'
 import { DEBUG_VIEWS, getDepthResult, useDepth, type DebugView, type JobStatus } from '@/state/depth'
 import { useSettingsDialog } from '@/state/dialogs'
 import { useApp } from '@/state/store'
+import { SelectField } from '@/ui/SelectField'
 import { SliderField } from '@/ui/SliderField'
 import { useDomEvent } from '@/ui/useDomEvent'
 import { Group } from './Group'
@@ -50,6 +51,7 @@ function estimateSummary(model: ReturnType<typeof useDepth.getState>['model'], j
 
 function EstimateSection() {
   const model = useDepth((s) => s.model)
+  const modelId = useDepth((s) => s.settings.modelId)
   const jobs = useDepth((s) => s.jobs)
   const background = useApp((s) => s.doc.background?.id)
   const character = useApp((s) => s.doc.character?.id)
@@ -59,6 +61,17 @@ function EstimateSection() {
   )
   return (
     <Group id="depth.estimate" title={t.depth.estimate} summary={summary} testId="depth-estimate">
+      <SelectField
+        label={t.depth.model}
+        value={modelId}
+        options={MODEL_IDS.map((id) => ({ value: id, label: t.depth.modelShort[id] }))}
+        onChange={(next) => {
+          if (next === useDepth.getState().settings.modelId) return
+          useDepth.getState().setSettings({ modelId: next })
+          reloadDepth()
+        }}
+        testId="depth-panel-model"
+      />
       <ModelStatus />
       <JobsStatus />
     </Group>
@@ -171,19 +184,27 @@ function JobsStatus() {
   )
 }
 
-/** 深度校准的状态（背景深度按标定的地面换算成距离） */
+/** 深度校准的状态（绝对深度模型直接使用米制距离，相对深度模型按标定的地面换算） */
 function ScaleSection() {
   const background = useApp((s) => s.doc.background)
   const camera = useApp((s) => s.doc.camera)
   useDepth((s) => s.resultsVersion)
   if (!background) return null
-  const scale = depthScaleFor(camera, background, getDepthResult(background.id))
-  const ok = scale.state === 'ground'
+  const depth = getDepthResult(background.id)
+  const scale = depthScaleFor(camera, background, depth)
+  const ok = isCalibrated(scale)
+  const summary = scale.state === 'metric' ? t.depth.scale.metricShort : scale.state === 'ground' ? t.depth.scale.groundShort : t.depth.scale.approx
+  const detail =
+    scale.state === 'metric'
+      ? t.depth.scale.metric(depth?.metricRange?.min, depth?.metricRange?.max)
+      : scale.state === 'ground'
+        ? t.depth.scale.ground(scale.inliers, scale.samples)
+        : `${t.depth.scale.approx}：${t.depth.scale.reasons[scale.state]}`
   return (
-    <Group id="depth.scale" title={t.depth.scale.title} summary={ok ? t.depth.scale.groundShort : t.depth.scale.approx} help={t.depth.scale.hint} testId="depth-scale" state={scale.state}>
+    <Group id="depth.scale" title={t.depth.scale.title} summary={summary} help={t.depth.scale.hint} testId="depth-scale" state={scale.state}>
       <div className="flex items-center gap-2">
         {ok ? <mdui-icon-check-circle--outlined className="size-5 shrink-0 text-primary" /> : <mdui-icon-info--outlined className="size-5 shrink-0 text-on-surface-variant" />}
-        <span>{ok ? t.depth.scale.ground(scale.inliers, scale.samples) : `${t.depth.scale.approx}：${t.depth.scale.reasons[scale.state as Exclude<typeof scale.state, 'ground'>]}`}</span>
+        <span>{detail}</span>
       </div>
     </Group>
   )

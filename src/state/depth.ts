@@ -1,11 +1,22 @@
 import { create } from 'zustand'
-import { MODEL_SOURCES, PRECISIONS, type Attempt, type Device, type ModelSource, type Precision } from '@/depth/models'
+import {
+  DEFAULT_MODEL_ID,
+  isModelId,
+  MODEL_SOURCES,
+  modelPrecisions,
+  type Attempt,
+  type Device,
+  type ModelId,
+  type ModelSource,
+  type Precision,
+} from '@/depth/models'
 import type { AttemptFailure, DepthResult, EstimateTimings, LoadPhase, ModelInfo } from '@/depth/protocol'
 
 export type DebugView = 'composite' | 'depth' | 'normal' | 'sky' | 'focus'
 export const DEBUG_VIEWS: readonly DebugView[] = ['composite', 'depth', 'normal', 'sky', 'focus']
 
 export interface DepthSettings {
+  modelId: ModelId
   source: ModelSource
   device: Device | 'auto'
   precision: Precision | 'auto'
@@ -24,20 +35,27 @@ export type JobStatus =
   | { state: 'error'; message: string }
 
 const SETTINGS_KEY = 'a2r.depth.settings'
-/** 设置格式的版本。版本 2 起默认模型源改为魔搭；更早版本保存时总会带上当时默认的“本站”，读取时不沿用 */
-const SETTINGS_VERSION = 2
-const DEFAULT_SETTINGS: DepthSettings = { source: MODEL_SOURCES[0], device: 'auto', precision: 'auto' }
+/**
+ * 设置格式的版本：
+ * - 版本 2 起默认模型源改为魔搭；更早版本保存时总会带上当时默认的“本站”，读取时不沿用
+ * - 版本 3 起支持多模型选择，默认使用绝对深度模型
+ */
+const SETTINGS_VERSION = 3
+const DEFAULT_SETTINGS: DepthSettings = { modelId: DEFAULT_MODEL_ID, source: MODEL_SOURCES[0], device: 'auto', precision: 'auto' }
 
 function loadSettings(): DepthSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
     const saved = raw ? (JSON.parse(raw) as Partial<DepthSettings> & { version?: number }) : {}
-    // 旧版本或手工修改的值不在可选范围内时回到默认值
-    const source = saved.version === SETTINGS_VERSION ? saved.source : undefined
+    const version = saved.version ?? 0
+    const modelId = version >= 3 && isModelId(saved.modelId) ? saved.modelId : DEFAULT_SETTINGS.modelId
+    const source = version >= 2 ? saved.source : undefined
+    const allowedPrecisions = modelPrecisions(modelId)
     return {
+      modelId,
       source: MODEL_SOURCES.includes(source as ModelSource) ? source! : DEFAULT_SETTINGS.source,
       device: (['auto', 'webgpu', 'wasm'] as const).includes(saved.device as DepthSettings['device']) ? saved.device! : DEFAULT_SETTINGS.device,
-      precision: saved.precision === 'auto' || PRECISIONS.includes(saved.precision as Precision) ? saved.precision! : DEFAULT_SETTINGS.precision,
+      precision: saved.precision === 'auto' || allowedPrecisions.includes(saved.precision as Precision) ? saved.precision! : DEFAULT_SETTINGS.precision,
     }
   } catch {
     return DEFAULT_SETTINGS
@@ -80,7 +98,15 @@ export const useDepth = create<DepthState>()((set) => ({
 
   setSettings: (update) =>
     set((s) => {
-      const settings = { ...s.settings, ...update }
+      const nextModelId = update.modelId ?? s.settings.modelId
+      const allowed = modelPrecisions(nextModelId)
+      const nextPrecision = update.precision ?? s.settings.precision
+      const settings: DepthSettings = {
+        ...s.settings,
+        ...update,
+        modelId: nextModelId,
+        precision: nextPrecision === 'auto' || allowed.includes(nextPrecision) ? nextPrecision : 'auto',
+      }
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, version: SETTINGS_VERSION }))
       } catch {

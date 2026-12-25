@@ -38,7 +38,15 @@ const SRGB_TO_LINEAR = Float32Array.from({ length: 256 }, (_, i) => {
  * @param rgba 分析分辨率的 sRGB 像素
  * @param depth、sky 已缩放到分析分辨率
  */
-export function prepareScene(rgba: Uint8ClampedArray, width: number, height: number, depth: Float32Array, sky: Float32Array | null, fovDeg: number): Scene {
+export function prepareScene(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  depth: Float32Array,
+  sky: Float32Array | null,
+  fovDeg: number,
+  normalShift?: number,
+): Scene {
   const n = width * height
   const linear = new Float32Array(n * 3)
   const luma = new Float32Array(n)
@@ -56,7 +64,12 @@ export function prepareScene(rgba: Uint8ClampedArray, width: number, height: num
   const skyMask = sky ?? new Float32Array(n)
   // 法线平滑尺度按长边 1024 设定，这里按分辨率等比缩小
   const k = Math.max(width, height) / 1024
-  const options = { ...DEFAULT_NORMAL_OPTIONS, fovDeg, sigmas: DEFAULT_NORMAL_OPTIONS.sigmas.map((s) => Math.max(1, s * k)) }
+  const options = {
+    ...DEFAULT_NORMAL_OPTIONS,
+    fovDeg,
+    shift: normalShift ?? DEFAULT_NORMAL_OPTIONS.shift,
+    sigmas: DEFAULT_NORMAL_OPTIONS.sigmas.map((s) => Math.max(1, s * k)),
+  }
   const { normal, confidence } = depthToNormals(depth, width, height, options, undefined, skyMask)
   const hard = Float32Array.from(skyMask, (s) => (s > 0.8 ? 1 : 0))
   const skyCore = Uint8Array.from(boxMean(hard, width, height, 3), (v, i) => (v > 0.999 && !clipped[i] ? 1 : 0))

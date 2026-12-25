@@ -110,11 +110,11 @@ test('depth, normal and sky debug views', async ({ page }, info) => {
 test('falls back when a model variant is unavailable', async ({ page }, info) => {
   test.skip(info.project.metadata.renderer === 'webgl', '推理与渲染后端无关，只在一个项目中运行')
   test.skip(swiftshader, '软件渲染下推理固定用 WASM，也没有 shader-f16')
-  await page.route(/model_q4f16\.onnx/, (r) => r.fulfill({ status: 404, body: '' }))
+  await page.route(/model_fp16\.onnx/, (r) => r.fulfill({ status: 404, body: '' }))
   await start(page, 'webgpu')
   await waitDone(page)
-  await expect(page.getByTestId('depth-model-ready')).toContainText('fp16')
-  await expect(page.getByTestId('depth-failures')).toContainText('q4f16')
+  await expect(page.getByTestId('depth-model-ready')).toContainText('fp32')
+  await expect(page.getByTestId('depth-failures')).toContainText('fp16')
 })
 
 test('switching to WASM reloads the model', async ({ page }, info) => {
@@ -128,6 +128,6 @@ test('switching to WASM reloads the model', async ({ page }, info) => {
   await page.getByTestId('depth-device').getByText('WASM（CPU）').click()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('settings')).not.toHaveAttribute('open')
-  await expect(page.getByTestId('depth-model-ready')).toContainText('WASM · q4', { timeout: 90_000 })
+  await expect(page.getByTestId('depth-model-ready')).toContainText('WASM · int8', { timeout: 90_000 })
   await waitDone(page)
 })

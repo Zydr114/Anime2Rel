@@ -85,7 +85,7 @@ function mean(values: Float32Array, idx: Int32Array): number {
   return idx.length ? s / idx.length : 0
 }
 
-function scoreRegion(scene: Scene, region: Region, labels: Int32Array, median: number): VisibleLight | null {
+function scoreRegion(scene: Scene, region: Region, labels: Int32Array, median: number, farDepth: number): VisibleLight | null {
   const { width: w, height: h, luma, clipped, sky, depth, linear } = scene
   const area = region.pixels.length
   if (area < 2) return null
@@ -111,7 +111,7 @@ function scoreRegion(scene: Scene, region: Region, labels: Int32Array, median: n
   const skyness = Math.max(mean(sky, region.pixels), mean(sky, ring))
   const depths = Float32Array.from(region.pixels, (i) => depth[i])
   const d75 = quantiles(depths, [0.75])![0]
-  const inSky = skyness > 0.5 || d75 < 0.08
+  const inSky = skyness > 0.5 || d75 < farDepth
   // 天空里没有过曝的亮区多半是云
   if (inSky && clippedFraction < 0.3) return null
   if (score < MIN_SCORE) return null
@@ -131,16 +131,18 @@ function scoreRegion(scene: Scene, region: Region, labels: Int32Array, median: n
 }
 
 export function detectVisibleLights(scene: Scene, max = 4): VisibleLight[] {
-  const { width: w, height: h, luma } = scene
+  const { width: w, height: h, luma, depth } = scene
   let lmax = 0
   for (const v of luma) lmax = Math.max(lmax, v)
   const [median, p995] = quantiles(luma, [0.5, 0.995])!
+  const [dLo, dHi] = quantiles(depth, [0.01, 0.99])!
+  const farDepth = dHi - dLo > 1e-4 ? dLo + 0.08 * (dHi - dLo) : 0.08
   const threshold = Math.max(p995, 0.9 * lmax)
   const mask = Uint8Array.from(luma, (v) => (v >= threshold && v > 0 ? 1 : 0))
   for (const s of dogSeeds(scene, 4 * median)) if (!mask[s.index]) growSeed(scene, mask, s.index, s.sigma)
 
   const { labels, regions } = labelRegions(mask, w, h)
-  const found = regions.map((r) => scoreRegion(scene, r, labels, median)).filter((v): v is VisibleLight => v !== null)
+  const found = regions.map((r) => scoreRegion(scene, r, labels, median, farDepth)).filter((v): v is VisibleLight => v !== null)
   found.sort((a, b) => b.confidence - a.confidence)
   // 去掉与更高分候选重叠的区域
   const kept: VisibleLight[] = []
