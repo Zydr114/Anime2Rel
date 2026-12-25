@@ -30,6 +30,7 @@ function sampleDoc(): DocState {
       relight: { ...initialDoc.fusion.relight, style: 'cel', rim: 1.2 },
       shadow: { ...initialDoc.fusion.shadow, mode: 'surface', self: 0.4, bodyDepth: 0.2 },
       grounding: { occlusion: 0.5, occlusionRange: 0.3, bounce: 0.6, bounceRange: 0.4 },
+      backgroundRelight: { enabled: true, strength: 0.75, shadow: 0.65, specular: 0.35 },
       depth: 0.42,
       ground: { u: 0.5, v: 0.9 },
     },
@@ -119,6 +120,7 @@ describe('project', () => {
     const manifest = projectManifest(sampleDoc(), 'lens', { background: meta('bg'), character: meta('ch') }) as { doc: Record<string, Record<string, unknown>> }
     manifest.doc.fusion.relight = { style: 'evil', strength: 99, rim: 'x' }
     manifest.doc.fusion.shadow = { mode: 'evil', bodyDepth: 9, self: -1 }
+    manifest.doc.fusion.backgroundRelight = { enabled: 'yes', strength: 9, shadow: -2, specular: 0.4 }
     delete manifest.doc.fusion.grounding
     manifest.doc.focus.dof = { blades: 7, aperture: -1 }
     manifest.doc.lighting.lights = [{ type: 'laser' }, { type: 'directional', direction: [0, 0, 0], intensity: Infinity }]
@@ -127,6 +129,7 @@ describe('project', () => {
     const doc = conformProject(readManifest(JSON.stringify(manifest)), { background: asset('bg', 1000, 800), character: null })
     expect(doc.fusion.relight).toMatchObject({ style: 'realistic', strength: 1, rim: initialDoc.fusion.relight.rim })
     expect(doc.fusion.shadow).toMatchObject({ mode: 'plane', bodyDepth: 0.5, self: 0 })
+    expect(doc.fusion.backgroundRelight).toEqual({ enabled: false, strength: 1, shadow: 0, specular: 0.4 })
     // 旧工程没有人物与地面的字段：取默认值，输出与之前一致
     expect(doc.fusion.grounding).toEqual(initialDoc.fusion.grounding)
     expect(doc.focus.dof).toMatchObject({ blades: 0, aperture: 0 })

@@ -169,8 +169,9 @@ export function createFusionNode(input: FusionNodeInput) {
   const lineMask = saturate(rimTex.g.div(max(rimTex.b, 1 / 255)))
   const nxy = N.xy.div(max(length(N.xy), 1e-4))
 
-  // 重光照：像素在立绘平面上的相机空间位置，用于点光源的方向和衰减
+  // 重光照：像素在立绘平面上的相机空间位置，用于点光源的方向、衰减以及透视视线方向
   const P = vec3(p.x.sub(docSize.x.mul(0.5)).mul(u.planeK), docSize.y.mul(0.5).sub(p.y).mul(u.planeK), u.planeDepth.negate())
+  const V = normalize(P.negate())
   // 立绘自身的投影：立绘正面（含起伏）的三维位置查阴影贴图，乘在主光源的直射光、轮廓光和高光上；强度为 0 时原样输出
   const mu = input.self.uniforms
   const zFront = mu.planeZ.sub(input.self.relief.sub(mu.reference).mul(mu.relief))
@@ -200,12 +201,17 @@ export function createFusionNode(input: FusionNodeInput) {
     const soft = x.add(1).mul(0.5).pow(2)
     const cel = smoothstep(u.celThreshold.sub(u.celSoftness), u.celThreshold.add(u.celSoftness), x)
     irradiance = irradiance.add(color.mul(select(u.style.equal(1), soft, select(u.style.equal(2), cel, wrap))))
-    // 轮廓光：朝向光源一侧的边缘；光源在人物后方时整圈都有
+    // 轮廓光：朝向光源一侧的边缘；光源在人物后方时整圈都有，按透视视线夹角计算逆光程度
     const lxy = dir.xy.div(max(length(dir.xy), 1e-4))
-    const side = mix(saturate(dot(nxy, lxy)), 1, saturate(dir.z.negate()))
-    rimLight = rimLight.add(color.mul(side).mul(saturate(dir.z.mul(-0.7).add(0.3))))
-    const h = normalize(dir.add(vec3(0, 0, 1)))
-    specLight = specLight.add(color.mul(pow(max(dot(N, h), 0), 40)))
+    const viewDot = dot(dir, V)
+    const side = mix(saturate(dot(nxy, lxy)), 1, saturate(viewDot.negate()))
+    rimLight = rimLight.add(color.mul(side).mul(saturate(viewDot.mul(-0.7).add(0.3))))
+    // 高光：按透视视线与光源软硬度调整粗糙度并能量归一化，背向光源处平滑截断避免漏光
+    const hVec = normalize(dir.add(V))
+    const shininess = mix(48, 12, l.softness)
+    const specNorm = shininess.add(8).div(48)
+    const frontFacing = smoothstep(0, 0.15, x)
+    specLight = specLight.add(color.mul(pow(max(dot(N, hVec), 0), shininess)).mul(specNorm).mul(frontFacing))
   })
   // 边缘带 = alpha × (1 − 模糊 alpha)，轮廓光与 Light Wrap 共用
   const radius = u.wrapRadius
@@ -236,7 +242,7 @@ export function createFusionNode(input: FusionNodeInput) {
 
   // 轮廓光同时看法线和剪影：合成法线在轮廓处不一定贴近像平面
   const ratio = irradiance.mul(u.inverseReference).clamp(0, 4)
-  const fresnel = max(pow(float(1).sub(saturate(N.z)), 2), rimEdge)
+  const fresnel = max(pow(float(1).sub(saturate(dot(N, V))), 2), rimEdge)
   // 亮度以立绘中间调为基准（约为中间调的 2 倍），一半取立绘本身的颜色
   const rimRaw = rimLight.mul(fresnel.mul(u.rim).mul(lineMask).mul(outer)).mul(mix(vec3(u.mid), matched, 0.5).mul(2))
   // 亮度软限制在立绘本身亮度（不低于中间调）的 3 倍以内：逆光很强时不会饱和成一圈白边，一般强度下不变
@@ -247,11 +253,11 @@ export function createFusionNode(input: FusionNodeInput) {
   const spec = specLight.mul(u.specular.mul(u.mid).mul(2).mul(lineMask))
   const relit = matched.mul(mix(vec3(1), ratio, u.relight)).add(rim).add(spec)
 
-  // Light Wrap：边缘带内与模糊背景做滤色混合
+  // Light Wrap：边缘带内按滤色增量叠加模糊背景，保留 HDR 高光不被压暗
   const lit = min(relit, vec3(1))
   // 线稿基本不参与，保持描边清晰
   const wrapK = edge.mul(u.lightWrap).mul(mix(0.3, 1, lineMask))
-  const wrapped = mix(relit, lit.add(blurredBg).sub(lit.mul(blurredBg)), wrapK)
+  const wrapped = relit.add(blurredBg.mul(vec3(1).sub(lit)).mul(wrapK))
 
   // 噪声匹配：在 sRGB 编码空间加噪，换算回线性后作为增量叠加（保留高光）
   const sigma = u.noise.mul(u.targetScale)

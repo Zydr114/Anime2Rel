@@ -150,15 +150,19 @@ export function shadowLookup(u: ShadowMapUniforms, map: TextureNode, x: Vec3Node
   const s = select(isPoint, length(y), dot(x, u.forward))
   const uv = vec2(a.sub(u.rect.x).div(u.rect.z), b.sub(u.rect.y).div(u.rect.w))
   const sn = s.sub(u.range.x).div(u.range.y)
-  const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1))
+  const border = float(1).div(max(u.size, 1))
+  const inside = smoothstep(0, border, uv.x)
+    .mul(smoothstep(0, border, float(1).sub(uv.x)))
+    .mul(smoothstep(0, border, uv.y))
+    .mul(smoothstep(0, border, float(1).sub(uv.y)))
   // 贴图坐标 1 对应的米数：灯按受影点的距离换算
   const metres = u.rect.z.mul(select(isPoint, s, float(1)))
 
   const coarse = sampleLevel(map, uv, log2(max(u.height.mul(COARSE).div(metres).mul(u.size), 1)))
-  const blocker0 = coarse.g.div(max(coarse.r, 1e-4))
+  const blocker0 = coarse.g.div(max(coarse.r, 1e-4)).clamp(0, 1)
   const radius = max(sn.sub(blocker0), 0).mul(u.range.y).mul(u.softness).div(metres)
   const fine = sampleLevel(map, uv, log2(max(radius.mul(u.size), 1)))
-  const blocker = fine.g.div(max(fine.r, 1e-4))
+  const blocker = fine.g.div(max(fine.r, 1e-4)).clamp(0, 1)
   const offset = bias.div(u.range.y)
   return fine.r.mul(smoothstep(blocker.add(offset), blocker.add(offset.mul(2)), sn)).mul(inside).mul(step(1e-4, coarse.r))
 }

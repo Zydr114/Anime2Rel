@@ -13,6 +13,7 @@ import { currentDepthEdit } from '@/state/depthEdit'
 import { characterInfo, useFusion } from '@/state/fusion'
 import { getAnalysis } from '@/state/lighting'
 import { useApp, type DocState } from '@/state/store'
+import { backgroundRelightParams, type BackgroundRelightParams } from './bgRelight'
 import { fusionParams, whiteAdaptation, type FusionParams } from './params'
 import { characterBox, characterDepth } from './placement'
 import type { FusionWorkerApi, MatteMap, NormalMap } from './protocol'
@@ -235,6 +236,28 @@ export function currentFusionParams(doc: DocState): FusionParams | null {
     center: { x: box.reduce((s, p) => s + p.x, 0) / 4, y: box.reduce((s, p) => s + p.y, 0) / 4 },
     depth: characterDepth(doc, getDepthResult(bg.id), bbox),
     depthScale: depthScaleFor(doc.camera, bg, getDepthResult(bg.id)),
+  })
+}
+
+/** 按当前文档换算背景同步重光照参数；没有背景时返回 null。 */
+export function currentBackgroundRelightParams(doc: DocState): BackgroundRelightParams | null {
+  const bg = doc.background
+  if (!bg) return null
+  const bgDepth = getDepthResult(bg.id)
+  const bbox = characterInfo(doc)?.bbox
+  const box = doc.character ? characterBox(doc, bbox) : []
+  const center =
+    box.length === 4 ? { x: box.reduce((s, p) => s + p.x, 0) / 4, y: box.reduce((s, p) => s + p.y, 0) / 4 } : { x: bg.width / 2, y: bg.height / 2 }
+  const depth = doc.character ? characterDepth(doc, bgDepth, bbox) : 0.5
+  return backgroundRelightParams({
+    backgroundRelight: doc.fusion.backgroundRelight,
+    lighting: doc.lighting,
+    fovDeg: doc.camera.fovDeg,
+    size: bg,
+    ambient: getAnalysis(bg.id)?.ambient,
+    center,
+    depth,
+    depthScale: depthScaleFor(doc.camera, bg, bgDepth),
   })
 }
 

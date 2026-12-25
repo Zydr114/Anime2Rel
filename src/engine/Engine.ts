@@ -16,6 +16,7 @@ import {
   REFLECTION_RIPPLE,
   TILE,
 } from './dof'
+import { applyBackgroundRelightParams, createBackgroundRelightNode } from './bgRelight'
 import { applyFinishParams, createFinishPass, createFinishUniforms, disposeFinish, setFinishLut } from './finish'
 import { applyFusionParams, applyGroundingParams } from './fusion'
 import { applyMaskParams, createMaskPass, createMaskUniforms } from './masks'
@@ -62,6 +63,7 @@ import type { DepthResult } from '@/depth/protocol'
 import type { DepthEditRaster } from '@/fusion/depthEdit'
 import { OCCLUSION_MODES } from '@/focus/model'
 import type { FocusParams } from '@/focus/params'
+import type { BackgroundRelightParams } from '@/fusion/bgRelight'
 import type { FusionParams } from '@/fusion/params'
 import { distortionReach } from '@/grade/distortion'
 import { GRADE_LEVELS, type GradeLevel } from '@/grade/model'
@@ -387,6 +389,7 @@ export class Engine {
   private atmosphereParams: AtmosphereParams | null = null
   private brushMasks: { masks: BrushMasks; textures: [THREE.DataTexture, THREE.DataTexture] } | null = null
   private postParams: PostParams | null = null
+  private bgRelightParams: BackgroundRelightParams | null = null
   private readonly depth: Record<DepthLayer, { result: DepthResult; textures: DepthTextures } | null> = { background: null, character: null }
   /** 立绘深度修正的增量（RGBA16F，r 为增量）；没有修正时为 null */
   private depthEdit: THREE.DataTexture | null = null
@@ -430,6 +433,7 @@ export class Engine {
   private readonly post = createPostUniforms()
   private readonly postPasses
   private readonly charPrep
+  private readonly bgRelight
   private readonly character
   /** 预览时叠加在合成结果上的调试视图和灰球 */
   private readonly debugView
@@ -524,6 +528,17 @@ export class Engine {
     // 立绘的雾按立绘自身的深度（含深度起伏和修正）计算，倒影 pass 中随镜像的坐标一起变化
     const characterFogDepth = characterDepthNode(dof, this.depthNodes.character.depth, this.depthNodes.uniforms.hasCharDepth)
     const lt = (level: GradeLevel): LocalTone => ({ ...this.local, uv: this.tile.uv, tone: nodes.tone, coef: nodes[COEF[level]] })
+    this.bgRelight = createBackgroundRelightNode({
+      color: this.backgroundNode.rgb,
+      p: placement.p,
+      uv: this.tile.uv,
+      docSize: placement.uniforms.docSize,
+      depth: this.depthNodes.background.depth,
+      aux: this.depthNodes.textures.background.aux,
+      sky: this.depthNodes.background.sky,
+      normal: this.depthNodes.background.normal,
+      hasBgDepth: this.depthNodes.uniforms.hasBgDepth,
+    })
     this.character = createCharacterPass(placement, characterNode, this.backgroundNode, this.normalPlaceholder, this.rimPlaceholder, {
       uniforms: this.shadowMap,
       map: this.shadowMapNode,
@@ -545,8 +560,8 @@ export class Engine {
     const quad = (m: THREE.NodeMaterial) => new THREE.QuadMesh(m)
     this.quads = {
       charPrep: quad(this.charPrep.material),
-      // 背景层调整只改背景本身：立绘的融合和深度仍按原图计算
-      backgroundAdjust: quad(createBackgroundAdjustPass(this.adjust.background, lt('background'), this.backgroundNode, this.depthNodes.background.depth)),
+      // 背景层调整只改背景本身：立绘的融合和深度仍按原图计算；背景同步重光照在背景层调整前执行，自动带入雾、景深与前景遮挡
+      backgroundAdjust: quad(createBackgroundAdjustPass(this.adjust.background, lt('background'), this.bgRelight.color, this.depthNodes.background.depth)),
       prep: quad(
         createPrepPass(
           dof,
@@ -611,7 +626,7 @@ export class Engine {
       toneCoef: quad(createToneCoefPass(lt('global'))),
     }
     this.toneQuads = {
-      background: quad(createTonePass(this.adjust.background, this.backgroundNode.rgb)),
+      background: quad(createTonePass(this.adjust.background, this.bgRelight.color)),
       character: quad(createTonePass(this.adjust.character, unpremultiply(nodes.character), nodes.character.a)),
       global: quad(createTonePass(this.adjust.global, nodes.composited.rgb)),
     }
@@ -781,6 +796,15 @@ export class Engine {
     this.syncDisplay()
   }
 
+  /** 设置背景实时同步重光照参数；启用或切换状态时标记背景需要重绘。 */
+  setBackgroundRelight(params: BackgroundRelightParams | null): void {
+    const wasEnabled = !!this.bgRelightParams?.enabled
+    const isEnabled = !!params?.enabled
+    this.bgRelightParams = params
+    if (wasEnabled || isEnabled) this.backgroundDirty = true
+    this.syncDisplay()
+  }
+
   /** 设置景深与遮挡参数；null 表示关闭。 */
   setFocus(params: FocusParams | null): void {
     this.focus = params
@@ -915,6 +939,7 @@ export class Engine {
     }
     fusion.showNormals.value = display.showNormals ? 1 : 0
     const effects = this.effects(display)
+    applyBackgroundRelightParams(this.bgRelight.uniforms, this.bgRelightParams, display.compare !== 'raw' && !display.showNormals)
     this.dof.bypass.value = effects.dof ? 0 : 1
     this.dof.occlusion.value = effects.occlusion ? 1 : 0
     this.dof.showMask.value = display.showMask && effects.occlusion ? 1 : 0

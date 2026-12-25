@@ -5,7 +5,7 @@ import { importFiles } from '@/app/importer'
 import { isGradeStep, showsDistortion } from '@/app/steps'
 import { currentAtmosphereParams } from '@/atmosphere/service'
 import { currentFocusParams, currentRegionMask } from '@/focus/service'
-import { currentFusionParams, currentMatte, currentNormals, currentShadowParams } from '@/fusion/service'
+import { currentBackgroundRelightParams, currentFusionParams, currentMatte, currentNormals, currentShadowParams } from '@/fusion/service'
 import { maskParams } from '@/grade/mask'
 import { currentBrushMasks } from '@/grade/maskBrush'
 import { gradeParams } from '@/grade/params'
@@ -101,6 +101,7 @@ export function Viewport() {
           e.setCharacterNormals(currentNormals(doc))
           e.setCharacterMatte(currentMatte(doc))
           e.setFusion(currentFusionParams(doc))
+          e.setBackgroundRelight(currentBackgroundRelightParams(doc))
           e.setOcclusionRegions(currentRegionMask(doc))
           e.setFocus(currentFocusParams(doc))
           e.setShadow(currentShadowParams(doc))

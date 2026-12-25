@@ -48,6 +48,41 @@ function FusionSlider<K extends FusionSection>(props: {
   )
 }
 
+/** 背景同步重光照（与立绘共用同一组光源，没有立绘时也可单独调整背景光照） */
+export function BackgroundRelightSection() {
+  const bg = useApp((s) => s.doc.fusion.backgroundRelight)
+  const bgId = useApp((s) => s.doc.background?.id)
+  const hasLights = useApp((s) => s.doc.lighting.lights.some((l) => l.enabled))
+  const hasDepth = useDepth(() => !!getDepthResult(bgId))
+  const f = t.fusion
+
+  return (
+    <Group
+      id="fusion.bgRelight"
+      title={f.bgRelight}
+      summary={bg.enabled ? f.bgRelightSummary(formatPercent(bg.strength * 100)) : f.bgRelightOff}
+      help={f.bgRelightHint}
+      testId="fusion-bg-relight"
+    >
+      <ToggleRow
+        label={f.bgRelightEnable}
+        checked={bg.enabled}
+        onChange={(enabled) => useApp.getState().updateFusion('backgroundRelight', { enabled })}
+        testId="fusion-bg-relight-enabled"
+      />
+      {bg.enabled && !hasDepth && <Hint warn>{f.bgRelightNoDepth}</Hint>}
+      {bg.enabled && !hasLights && <Hint warn>{f.noLights}</Hint>}
+      {bg.enabled && (
+        <>
+          <FusionSlider section="backgroundRelight" field="strength" label={f.bgRelightStrength} min={0} max={100} />
+          <FusionSlider section="backgroundRelight" field="shadow" label={f.bgRelightShadow} min={0} max={100} />
+          <FusionSlider section="backgroundRelight" field="specular" label={f.bgRelightSpecular} min={0} max={100} />
+        </>
+      )}
+    </Group>
+  )
+}
+
 /** 融合步骤中立绘融合的各组；需要立绘 */
 export function FusionSections() {
   return (
